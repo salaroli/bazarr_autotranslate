@@ -1,5 +1,5 @@
 # Versão fixa: o Renovate propõe o bump como PR (nunca `latest`/`3.12` flutuante).
-FROM python:3.12.16-alpine3.24 AS base
+FROM python:3.15.2-alpine3.24 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
