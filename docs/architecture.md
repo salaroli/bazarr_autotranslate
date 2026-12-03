@@ -36,7 +36,7 @@ O daemon não fala com estes serviços, mas é o resultado deles que ele cobra:
 
 | Estágio | Quem faz | Config que importa |
 |---|---|---|
-| Tradução | Bazarr `translator_type: lingarr` → Lingarr (`:9877`, repo `salaroli/lingarr`) → **Gemini** `gemini-3.5-flash-lite`, fallback **por linha** pro Google Tradutor gratuito (`SERVICE_TYPE=["gemini","google"]`) | `lingarr_url` no Bazarr **sem `/` final**; prompt na tabela `settings` do Lingarr |
+| Tradução | Bazarr `translator_type: lingarr` → Lingarr (`:9877`, repo `salaroli/lingarr`) → **Gemini** `gemini-3.5-flash-lite`, fallback **por linha** pro Google Tradutor e depois pro Microsoft, ambos gratuitos (`SERVICE_TYPE=["gemini","google","microsoft"]`) | `lingarr_url` no Bazarr **sem `/` final**; prompt na tabela `settings` do Lingarr |
 | Transcrição | Bazarr provider `whisperai` → **subgen** (`:9876`, repo `salaroli/subgen`) na RTX 2080 SUPER | `NVIDIA_VISIBLE_DEVICES` = UUID da 2080 |
 
 Até 2026-08-29 a tradução ia pro ollama local e o subgen usava uma 3090; as
@@ -62,7 +62,24 @@ Armadilhas medidas (o porquê de cada config acima):
   TV show):` + a fala entre `<<<`/`>>>`. Lote de 81 falas reais × 2 rodadas:
   0 bloqueios, 0 delimitador vazado, 0 linha juntada (a moldura atual: 1
   bloqueio em 81). **Sem delimitador** a moldura junta as 2 linhas da fala em
-  1 (2 a 3 em 81, 2 rodadas): o `<<<`/`>>>` não é enfeite.
+  1 (2 a 3 em 81, 2 rodadas): o `<<<`/`>>>` não é enfeite. Em produção
+  (03/12, pós-deploy, `/api/translate/line` do Lingarr): a fala sai pelo
+  Gemini 3/3.
+- **O filtro não é de palavrão, e é raro.** 20 falas pesadas de filme
+  (sexo explícito, ofensa, violência, criança em contexto ambíguo) × 3: **0
+  bloqueios** com a fala crua; só a fala do *No Other Choice* bloqueia. As
+  falas de Rick and Morty que bloqueavam em 10/2026 hoje passam cruas: o
+  filtro muda com o tempo. No histórico do Lingarr de 21/11 a 03/12 foram
+  67 bloqueios em 9.910 linhas, **todos da mesma fala**. Mandar o prompt
+  inteiro na mensagem do usuário empata com a moldura curta (0 bloqueios,
+  0 problemas no lote) e **dobra os tokens de entrada** (900 vs 467: o Lingarr
+  manda o `systemInstruction` de qualquer jeito). Como o filtro não é
+  previsível, a garantia vem da cascata (`google` → `microsoft`) e do limite
+  de tentativas, não do prompt.
+- **3º degrau `microsoft`:** testado do Unraid com a imagem de produção num
+  Lingarr descartável (SQLite + `POST /api/auth/onboarding`
+  `{"enableUserAuth":"false"}`): mantém quebra de linha e `<i>`. `bing` junta
+  as 2 linhas em 1 e `yandex` devolve `< / i>`: não usar.
 - **Prompt do Lingarr:** só existem `{lineToTranslate}`, `{sourceLanguage}`,
   `{targetLanguage}`, `{contextBefore}`, `{contextAfter}`. Placeholder
   desconhecido vai literal pro modelo. Tags em volta da fala já vazaram pra
