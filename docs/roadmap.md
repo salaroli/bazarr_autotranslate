@@ -47,7 +47,7 @@ root; `translation_attempts.json` e o log continuam sendo gravados no volume.
 restarts. Volume de produção passou por `chown -R 99:100` antes do merge.
 Controle negativo local: volume do root → `PermissionError` no boot.
 
-## F3 — CI testa, não só builda ✅ (#24)
+## F3 — CI testa, não só builda ✅ (#24, complemento #30)
 
 **Problema:** o `build.yml` só faz `docker build`. Zero teste, zero lint. A
 simulação que validou o #17 ficou fora do repo.
@@ -68,7 +68,7 @@ ilegível zerando contadores) → `test` vermelho → merge pela conta admin deu
 local: 3 bugs plantados, 3 pegos. ⚠ O Forgejo marca como `success` o job
 pulado por `needs` (o `build` do #25 apareceu verde): quem bloqueia é o `test`.
 
-## F4 — Renovate volta a propor 🔄
+## F4 — Renovate volta a propor ✅ (#27, #30)
 
 **Problema (medido 03/12):** roda todo dia com `success`, mas o PR #10
 (anyio, 20/09) está aberto e `prConcurrentLimit: 1` impede qualquer outro há
@@ -79,6 +79,23 @@ subir o limite. Com F3 no ar, o bump é testado antes do merge.
 
 **Pronto quando:** a próxima execução abre os PRs pendentes (ou diz no log
 que não há nada a propor).
+
+**Medido 03/12:** com o agrupamento (#27) o Renovate fechou o #10 sozinho
+(`autoclosed` — não feche PR do Renovate na mão: ele passa a ignorar aquela
+atualização) e abriu #28 (7 deps Python) e #29 (imagem 3.12 → 3.15). Dois
+achados no caminho, corrigidos no #30:
+- **#28 vermelho sem mudança de código:** o ruff 0.17 liga I/UP por padrão.
+  Regras agora declaradas no `pyproject.toml`.
+- **#29 verde sem prova:** o job `test` usava o Python do runner, não o da
+  imagem. Agora é um estágio `test` do Dockerfile (`docker build --target
+  test`); controle negativo local com bug plantado derruba o build.
+
+Os dois rebaseados (caixinha `rebase-check` + dispatch do Renovate; ele só
+rebaseia sozinho com conflito) e mergeados um de cada vez. O #29 foi
+testado já em cima das deps do #28. Produção: `:656d3e8`, Python 3.15.2,
+httpx 0.29, uid 99, conecta e escaneia; `wanted` vazio conferido direto na
+API do Bazarr (0/0), não é cegueira do daemon. Rollback disponível:
+`IMAGE_TAG=9be71c6` (3.12 + deps novas).
 
 ## F5 — Desistência chega a alguém ⬜
 
