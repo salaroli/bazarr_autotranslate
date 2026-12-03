@@ -115,7 +115,7 @@ inteira do webhook (= o token). O daemon não configura o root e não vazava;
 mesmo assim `httpx`/`httpcore` agora ficam travados em WARNING, com teste.
 Rotação do webhook: pendente com o dono.
 
-## F6 — Tirar o que é enfeite do código 🔄
+## F6 — Tirar o que é enfeite do código ✅ (#34)
 
 **Problema (corrigido pela medição de 03/12):** o PATCH de tradução **e** o
 POST de download do provider (inclusive `whisperai`) voltam do Bazarr em
@@ -135,7 +135,22 @@ cooldown.
 **Pronto quando:** testes verdes (com controle negativo); em produção, o
 contêiner novo sobe sem restart e conecta.
 
-## F7 — Faxina de doc ⬜
+**Medido 03/12 (#34, `:79a7cf2`):** 20 testes no Python da imagem, com 3
+controles negativos (auth vira espera eterna, sem backoff, sem poda: 1 falha
+cada); imagem de runtime contra Bazarr inalcançável fica `running` tentando
+em 5/10/20 s; produção subiu com 0 restarts, `TRANSLATION_REQUEST_TIMEOUT=60`
+no contêiner, conectou.
+
+## F7 — Faxina de doc ✅
 
 README ainda é o do projeto original (inglês, seção Portainer); PR #15 aberto
 desde 24/10, provavelmente superado pelo #18.
+
+**Feito 03/12:** README sem as afirmações que as fases anteriores tornaram
+falsas (semáforos, "chamadas levam minutos", deploy por webhook/`latest`,
+seção Portainer do projeto original, timeout de 15 min) — busca por esses
+termos em README + `docs/` + `CLAUDE.md` = 0. Conteúdo do PR #15 (A/B do
+contexto no prompt, correção manual de fala) portado para
+`architecture.md`, já que o PR estava em conflito desde 24/10. `CLAUDE.md`
+do repo criado (mapa + regras), que faltava no padrão do parque.
+
