@@ -6,7 +6,7 @@ Um item por vez, cada um num PR, e só fecha com o critério de pronto
 
 Legenda: ⬜ a fazer · 🔄 em andamento · ✅ feito (com PR e medição).
 
-## F1 — Merge na `main` chega em produção com tag imutável 🔄
+## F1 — Merge na `main` chega em produção com tag imutável ✅ (#20)
 
 **Problema (medido 03/12):** o Komodo (`auto_update` + `poll_for_updates`)
 busca o commit novo e **não aplica**: produção estava em `cb6e119`, ~8 merges
@@ -21,6 +21,13 @@ máximo um ciclo de scan. Corrigir o runbook, que hoje afirma o contrário.
 **Pronto quando:** um merge na `main` troca o contêiner sozinho;
 `docker inspect` mostra a imagem `:<sha>` do commit; `IMAGE_TAG=<sha>` no
 `GetStack`; rollback testado uma vez (tag anterior → volta).
+
+**Medido 03/12 (#20, merge `7e7bb89`):** o job `deploy` trocou o contêiner
+sozinho de `:latest` para `:7e7bb89`, e o `GetStack` ficou com
+`IMAGE_TAG=7e7bb89`. Rollback: `IMAGE_TAG=1aac068` + `DeployStack` →
+contêiner em `:1aac068`. Volta por `workflow_dispatch` (sem commit) →
+`:7e7bb89` de novo. Todos conferidos por `docker inspect`, não pelo status
+do CI.
 
 ## F2 — Imagem limpa ⬜
 
