@@ -24,12 +24,13 @@ logger = logging.getLogger("bazarr_lingarr")
 
 class TranslationAttempts:
     def __init__(self, base_seconds: int, max_attempts: int, giveup_seconds: int,
-                 path: str | None = None, clock=time.time) -> None:
+                 path: str | None = None, clock=time.time, on_giveup=None) -> None:
         self._base = base_seconds
         self._max = max(1, max_attempts)
         self._giveup = giveup_seconds
         self._path = path
         self._clock = clock
+        self._on_giveup = on_giveup
         self._lock = threading.Lock()
         self._data: dict[str, dict] = self._load()
 
@@ -40,19 +41,37 @@ class TranslationAttempts:
     def try_acquire(self, key: str, label: str = "") -> bool:
         """True = pode enfileirar agora (e já conta a tentativa)."""
         now = self._clock()
+        gave_up = None
         with self._lock:
             rec = self._data.get(key)
             if rec:
                 n, last = rec["n"], rec["last"]
+                # Desistência confirmada: a última tentativa já teve o tempo que
+                # uma próxima teria e o item continua em wanted. Avisa UMA vez
+                # por ciclo (o registro novo da reabertura não tem o flag).
+                if (n >= self._max and not rec.get("notified")
+                        and now - last >= self._base * 2 ** (n - 1)):
+                    rec["notified"] = True
+                    self._save()
+                    gave_up = (rec.get("label") or label or key, n)
                 wait = self._giveup if n >= self._max else self._base * 2 ** (n - 1)
                 if now - last < wait:
-                    return False
-                if n >= self._max:
-                    logger.info(f"Translation retry window reopened after give-up: {label or key}")
-                    rec = None
-            n = (rec["n"] if rec else 0) + 1
-            self._data[key] = {"n": n, "last": now, "label": label}
-            self._save()
+                    acquired = False
+                else:
+                    if n >= self._max:
+                        logger.info(f"Translation retry window reopened after give-up: {label or key}")
+                        rec = None
+                    acquired = True
+            else:
+                acquired = True
+            if acquired:
+                n = (rec["n"] if rec else 0) + 1
+                self._data[key] = {"n": n, "last": now, "label": label}
+                self._save()
+        if gave_up:
+            self._report_giveup(*gave_up)
+        if not acquired:
+            return False
         if n >= self._max:
             logger.warning(
                 f"Translation attempt {n}/{self._max} for {label or key}: last one; if it fails "
@@ -61,6 +80,15 @@ class TranslationAttempts:
         elif n > 1:
             logger.info(f"Translation attempt {n}/{self._max} for {label or key} (previous ones failed)")
         return True
+
+    def _report_giveup(self, label: str, n: int) -> None:
+        dias = self._giveup / 86400
+        logger.warning(f"Gave up translating {label} after {n} attempts; next try in {dias:g} days")
+        if self._on_giveup:
+            try:
+                self._on_giveup(label, n, dias)
+            except Exception:
+                logger.exception("on_giveup callback failed")
 
     def prune(self, prefix: str, still_wanted: set[str]) -> None:
         """Esquece as chaves com `prefix` que já não estão em `wanted` (= traduziu)."""

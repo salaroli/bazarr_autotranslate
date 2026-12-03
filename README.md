@@ -149,6 +149,7 @@ All settings are read from environment variables (or a `.env` file in the projec
 | `ACTION_COOLDOWN_SECONDS` | `3600` | Minimum seconds between re-processing the same video. Prevents hammering on every scan. |
 | `TRANSLATION_MAX_ATTEMPTS` | `3` | Translation attempts per subtitle (with exponential backoff) before giving up. |
 | `TRANSLATION_GIVEUP_SECONDS` | `604800` | How long a subtitle that exhausted its attempts is skipped (7 days). |
+| `DISCORD_WEBHOOK_URL` | *(empty)* | Discord webhook for the give-up alert (one message per subtitle per give-up cycle). Empty = log only. |
 | `SERIES_SCAN` | `true` | Set to `false` to skip TV show scanning. |
 | `MOVIES_SCAN` | `true` | Set to `false` to skip movie scanning. |
 | `SOURCE_PROFILE_ID` | — | Bazarr Language Profile ID to migrate *from*. Leave unset to disable migration. |

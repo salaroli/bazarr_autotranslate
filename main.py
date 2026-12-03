@@ -10,6 +10,7 @@ from client import BazarrClient
 from config import Config
 from attempts import TranslationAttempts
 from cooldown import CooldownCache
+from notify import Discord
 from scheduler import Orchestrator
 from unique_queue import UniqueQueue
 from workers import TranslationWorker, SearchWorker, MigrationWorker
@@ -34,13 +35,23 @@ def setup_logging(config: Config) -> None:
     logger.setLevel(logging.DEBUG if config.log_level.upper() == "DEBUG" else logging.INFO)
 
 
+def giveup_message(label: str, n: int, dias: float) -> str:
+    return (
+        f"⚠️ **bazarr_autotranslate** desistiu de traduzir `{label}` depois de {n} tentativas. "
+        f"Próxima tentativa em {dias:g} dias. Ver `docker logs lingarr` e o log do Bazarr "
+        "(causas já vistas: docs/architecture.md § Cadeia a jusante)."
+    )
+
+
 async def run(config: Config) -> None:
     logger = logging.getLogger("bazarr_lingarr")
     cooldown = CooldownCache(config.action_cooldown_seconds)
+    discord = Discord(config.discord_webhook_url)
     attempts = TranslationAttempts(
         config.action_cooldown_seconds, config.translation_max_attempts,
         config.translation_giveup_seconds,
         path=os.path.join(config.log_directory, "translation_attempts.json"),
+        on_giveup=lambda label, n, dias: discord.send(giveup_message(label, n, dias)),
     )
     lingarr_semaphore = threading.Semaphore(1)
     whisper_semaphore = threading.Semaphore(1)
@@ -84,6 +95,7 @@ if __name__ == "__main__":
     logger.info(f"  Scan interval : {config.interval_between_scans}s")
     logger.info(f"  Cooldown      : {config.action_cooldown_seconds}s")
     logger.info(f"  Translate try : max {config.translation_max_attempts}, backoff x2, give-up {config.translation_giveup_seconds}s")
+    logger.info(f"  Discord alert : {'on' if config.discord_webhook_url else 'OFF (log only)'}")
     logger.info(f"  Series scan   : {config.series_scan}")
     logger.info(f"  Movies scan   : {config.movies_scan}")
     if config.source_profile_id:

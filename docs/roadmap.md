@@ -97,7 +97,7 @@ httpx 0.29, uid 99, conecta e escaneia; `wanted` vazio conferido direto na
 API do Bazarr (0/0), não é cegueira do daemon. Rollback disponível:
 `IMAGE_TAG=9be71c6` (3.12 + deps novas).
 
-## F5 — Desistência chega a alguém ⬜
+## F5 — Desistência chega a alguém 🔄
 
 **Problema:** o WARNING de "desisti por 7 dias" do #17 só existe no log.
 
