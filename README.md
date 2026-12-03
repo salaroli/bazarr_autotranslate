@@ -77,10 +77,14 @@ bazarr_autotranslate/
 │                      SearchWorker       – queries providers, triggers downloads
 │                      MigrationWorker    – changes language profiles
 ├── cooldown.py      Thread-safe rate limiter used by the scheduler and search workers.
-└── unique_queue.py  Thread-safe queue that silently drops duplicate entries.
+├── attempts.py      Per-subtitle translation attempt limit (backoff, give-up),
+│                    persisted in logs/translation_attempts.json.
+├── notify.py        Discord alert when a subtitle exhausts its attempts.
+├── unique_queue.py  Thread-safe queue that silently drops duplicate entries.
+└── tests/           pytest suite; runs inside the image (`docker build --target test .`).
 ```
 
-The main loop (`Orchestrator`) runs in an `asyncio` event loop and makes all Bazarr API calls asynchronously. The three workers run in background daemon threads using a blocking `httpx.Client` — this is intentional because WhisperAI and Lingarr calls can take minutes, and blocking a thread is the right primitive for that workload.
+The main loop (`Orchestrator`) runs in an `asyncio` event loop and makes all Bazarr API calls asynchronously. The three workers run in background daemon threads using a blocking `httpx.Client`. Bazarr's translate (`PATCH /api/subtitles`) and provider-download (`POST /api/providers/*`, including `whisperai`) endpoints are **asynchronous**: they return in milliseconds and the actual work happens later inside Bazarr/Lingarr/subgen. A "Translation finished" log line therefore does **not** prove a translation happened; the subtitle disappearing from Bazarr's wanted list does.
 
 A single persistent `httpx.AsyncClient` is shared across all scan operations so that the TCP connection pool is reused instead of torn down every 5 minutes.
 
@@ -106,14 +110,9 @@ Metadata is fetched in chunks of 50 IDs per request (the Bazarr API limit) and t
 
 ---
 
-### GPU Concurrency
+### What actually serializes the work
 
-WhisperAI and Lingarr are protected by independent semaphores:
-
-- **`whisper_semaphore`** — prevents two simultaneous WhisperAI transcription jobs.
-- **`lingarr_semaphore`** — prevents two simultaneous Lingarr translation calls.
-
-Both can run at the same time (they are independent services), but `NUM_WORKERS > 1` will not cause two of the same kind to overlap.
+Nothing in this daemon does — the calls above return immediately. Translations are serialized by Lingarr (`MAX_CONCURRENT_JOBS`), and transcriptions by subgen's own queue. Cost is bounded by the translation attempt limit (`TRANSLATION_MAX_ATTEMPTS`), not by concurrency.
 
 ---
 
@@ -246,45 +245,7 @@ services:
 
 ---
 
-### Portainer (Stack deployment)
-
-Because the image is built locally (not published to a registry), deploy via **Repository** rather than the Web editor:
-
-1. In Portainer, go to **Stacks → Add stack**.
-2. Give it a name, e.g. `bazarr-autotranslate`.
-3. Select **Repository** as the build method.
-4. Set **Repository URL** to `https://github.com/salaroli/bazarr_autotranslate`.
-5. Leave **Reference** as `refs/heads/main`.
-6. Scroll down to **Environment variables** and add the values from the table below.
-7. Click **Deploy the stack**.
-
-Portainer will clone the repo, build the image from the `Dockerfile`, and start the container.
-
-#### Environment variables
-
-Set these in Portainer's **Environment variables** section. Variables with a default are optional — only set them if you want a different value.
-
-| Variable | Required | Default | Description |
-|---|---|---|---|
-| `BAZARR_API_KEY` | **Yes** | — | Your Bazarr API key (Settings → General) |
-| `BAZARR_BASE_URL` | **Yes** | `http://bazarr:6767` | Bazarr URL reachable from this container |
-| `TO_LANGUAGES` | **Yes** | `pb` | Target language(s), comma-separated. Use `pb` for Brazilian Portuguese. |
-| `BASE_LANGUAGES` | No | `en` | Source language(s), comma-separated |
-| `MIN_SCORE` | No | `86` | Minimum subtitle score for direct download |
-| `NUM_WORKERS` | No | `1` | Parallel worker threads |
-| `INTERVAL_BETWEEN_SCANS` | No | `300` | Seconds between full library scans |
-| `ACTION_COOLDOWN_SECONDS` | No | `3600` | Cooldown per video before retrying |
-| `TRANSLATION_MAX_ATTEMPTS` | No | `3` | Translation attempts before giving up |
-| `TRANSLATION_GIVEUP_SECONDS` | No | `604800` | Give-up period after the last attempt |
-| `SERIES_SCAN` | No | `true` | Enable/disable episode scanning |
-| `MOVIES_SCAN` | No | `true` | Enable/disable movie scanning |
-| `LOG_LEVEL` | No | `INFO` | `INFO` or `DEBUG` |
-| `LOG_PATH` | No | `/mnt/nvme/appdata/bazarr-autotranslate` | Host path for log files |
-| `TRANSLATION_REQUEST_TIMEOUT` | No | `60` | HTTP timeout for each Bazarr call (does not wait for the translation) |
-| `SOURCE_PROFILE_ID` | No | — | Bazarr Language Profile ID to migrate **from** (profile migration feature) |
-| `TARGET_PROFILE_ID` | No | — | Bazarr Language Profile ID to migrate **to** (profile migration feature) |
-
-#### Network
+### Network
 
 The container joins the `mediaproxy` external Docker network by default — the same network your Bazarr stack should already be on. If you use a different network name, fork the repo and change `mediaproxy` in `docker-compose.yml` (both the service `networks:` entry and the top-level `networks:` key).
 
@@ -294,7 +255,7 @@ If you'd rather not deal with networks, set `BAZARR_BASE_URL` to your server's L
 
 ## Monitoring & Debugging
 
-Logs are written to both stdout (visible in `docker logs bazarr_autotranslate` or Portainer's container log view) and to a rotating daily file under `LOG_DIRECTORY` (4 days retained).
+Logs are written to both stdout (visible in `docker logs bazarr_autotranslate`) and to a rotating daily file under `LOG_DIRECTORY` (4 days retained).
 
 ```bash
 # Follow live logs
@@ -335,14 +296,16 @@ Started 1 worker(s) of each type. Entering scan loop.
 [Migration Worker: 0] Started
 ```
 
-If the URL or API key are wrong you will see one of these errors and the daemon will exit:
+A wrong API key (HTTP 401/403) makes the daemon exit with code 1. An unreachable Bazarr does **not**: the daemon waits and retries with backoff (5 s, 10 s, 20 s… up to 5 min), so starting before Bazarr is harmless:
 
 ```
-# Wrong API key
-Bazarr returned HTTP 401 — invalid API key or wrong URL? Response: ...
+# Wrong API key -> exits with code 1
+Bazarr returned HTTP 401: ...
+Bazarr rejected the API key (401/403) — check BAZARR_API_KEY. Exiting.
 
-# Bazarr unreachable
+# Bazarr not up yet -> keeps waiting
 Cannot reach Bazarr at http://192.168.1.10:6767: ...
+Bazarr not reachable yet; retrying in 5s
 ```
 
 ### Typical scan output (INFO)
@@ -391,21 +354,21 @@ DEBUG - [episodes] 47 item(s) with missing subtitles from Bazarr
 
 ## Important Warnings
 
-**Volume of requests:** The daemon scans your entire library every `INTERVAL_BETWEEN_SCANS` seconds. On a large library the first run will queue a large number of jobs. The one-hour cooldown per video prevents the same video from being retried immediately, but there is no daily global cap.
+**Volume of requests:** The daemon scans your entire library every `INTERVAL_BETWEEN_SCANS` seconds. On a large library the first run will queue a large number of jobs. The one-hour cooldown per video prevents the same video from being retried immediately, and a subtitle whose translation keeps failing is tried at most `TRANSLATION_MAX_ATTEMPTS` times before being skipped for `TRANSLATION_GIVEUP_SECONDS`. There is no daily global cap.
 
-**Paid APIs:** If Lingarr is connected to a paid translation service (e.g. DeepL), monitor your usage closely during the first few days. Translate a small library first to estimate cost.
+**Paid APIs:** If Lingarr is connected to a paid translation service (e.g. DeepL, Gemini), monitor your usage closely during the first few days. Translate a small library first to estimate cost. Each failed translation run still pays for every line translated before it broke — this is what the attempt limit exists for (in 12/2026 an unlimited retry loop exhausted a monthly budget in a day).
 
-**`NUM_WORKERS`:** With `NUM_WORKERS=1` (default), there is exactly one search thread and one translation thread. Increasing it adds more of each — but if your GPU cannot run multiple Lingarr or WhisperAI jobs simultaneously, keep it at `1`. The daemon uses independent semaphores to prevent two concurrent WhisperAI jobs and two concurrent Lingarr jobs regardless of `NUM_WORKERS`, but they can run one of each at the same time.
+**`NUM_WORKERS`:** With `NUM_WORKERS=1` (default), there is exactly one search thread and one translation thread. Since Bazarr's endpoints are asynchronous, more workers only queue requests faster; GPU/LLM concurrency is controlled by Lingarr and subgen, not here.
 
-**Bazarr must be reachable:** The daemon connects to Bazarr at startup and on every scan. If Bazarr restarts, the daemon will recover automatically on the next scan attempt.
+**Bazarr must be reachable:** At startup the daemon waits for Bazarr (with backoff) instead of exiting. If Bazarr restarts later, the daemon recovers on the next scan; a failed read of the wanted list is treated as "unknown", never as "nothing missing".
 
 ---
 
 ## Deploy (produção)
 
-GitOps via Forgejo + Komodo, mesmo padrão do `veloren-server`/`palworld`/`piqueserver`: push na `main` builda e publica a imagem no registro interno do Forgejo (`.forgejo/workflows/build.yml`), a Stack `bazarr_autotranslate` no Komodo puxa a tag `latest` via webhook. Renovate cuida das dependências (`requirements.txt`, base image do `Dockerfile`).
+GitOps via Forgejo + Komodo, detalhado em `docs/runbook.md`: merge na `main` → job `test` (ruff + pytest dentro da imagem) → build publica `latest` + `<sha>` → job `deploy` grava `IMAGE_TAG=<sha>` na Stack e deploya na hora (ci-toolbox `deploy-now`). Merge só de doc não redeploya. A `main` exige o check `build / test` (branch protection, inclusive para admin). Renovate agrupa as dependências Python num PR e a imagem base noutro.
 
-`BAZARR_API_KEY` fica só no `environment` da Stack no Komodo, nunca commitado — ver `.env.example` pra lista completa de variáveis.
+`BAZARR_API_KEY` e `DISCORD_WEBHOOK_URL` ficam só no `environment` da Stack no Komodo (Variables `[[...]]`), nunca commitados — ver `.env.example` pra lista completa de variáveis.
 
 ## Building from source
 
@@ -415,6 +378,12 @@ cd bazarr_autotranslate
 pip install -r requirements.txt
 cp .env.example .env   # edit with your values
 python main.py
+```
+
+Tests (same Python and libraries as production):
+
+```bash
+docker build --target test .
 ```
 
 To build and run the Docker image locally:
