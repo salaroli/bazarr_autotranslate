@@ -1,0 +1,88 @@
+# Roadmap — bazarr_autotranslate
+
+Aberto em 03/12/2026, depois do incidente do orçamento Gemini (PRs #17/#18).
+Um item por vez, cada um num PR, e só fecha com o critério de pronto
+**medido em produção** — não basta o CI verde nem o diff.
+
+Legenda: ⬜ a fazer · 🔄 em andamento · ✅ feito (com PR e medição).
+
+## F1 — Merge na `main` chega em produção com tag imutável ⬜
+
+**Problema (medido 03/12):** o Komodo (`auto_update` + `poll_for_updates`)
+busca o commit novo e **não aplica**: produção estava em `cb6e119`, ~8 merges
+atrás, e o #17 só subiu com `DeployStack` manual. A Stack roda
+`IMAGE_TAG=latest`, então não existe rollback para uma tag conhecida.
+
+**Fazer:** passo `deploy-now --set IMAGE_TAG=<sha>` do ci-toolbox no job de
+build da `main` (padrão `~/dev/docs/padrao-cicd.md` §4; exemplar `cardgrade`).
+Sem janela de deploy: o daemon não tem usuário conectado e restart custa no
+máximo um ciclo de scan. Corrigir o runbook, que hoje afirma o contrário.
+
+**Pronto quando:** um merge na `main` troca o contêiner sozinho;
+`docker inspect` mostra a imagem `:<sha>` do commit; `IMAGE_TAG=<sha>` no
+`GetStack`; rollback testado uma vez (tag anterior → volta).
+
+## F2 — Imagem limpa ⬜
+
+**Problema (medido 03/12):** sem `.dockerignore`, `.git`, `docs/` e
+`__pycache__` estão dentro do contêiner de produção; build local levaria um
+`.env` junto. Roda como **root**. Base `python:3.12-alpine` sem versão fixa.
+
+**Fazer:** `.dockerignore` (allowlist), usuário sem privilégio com dono no
+volume de logs, base fixada por versão (Renovate propõe o bump).
+
+**Pronto quando:** `ls /usr/src/app` no contêiner só tem o código; `id` não é
+root; `translation_attempts.json` e o log continuam sendo gravados no volume.
+
+## F3 — CI testa, não só builda ⬜
+
+**Problema:** o `build.yml` só faz `docker build`. Zero teste, zero lint. A
+simulação que validou o #17 ficou fora do repo.
+
+**Fazer:** `tests/` com `pytest` (limite de tentativas, persistência, poda,
+`wanted` ilegível, filme que traduz) + `ruff`; job que roda antes do build e
+bloqueia o PR (status check obrigatório na branch protection).
+
+**Pronto quando:** um PR com bug plantado (controle negativo) fica vermelho;
+o mesmo PR sem o bug fica verde.
+
+## F4 — Renovate volta a propor ⬜
+
+**Problema (medido 03/12):** roda todo dia com `success`, mas o PR #10
+(anyio, 20/09) está aberto e `prConcurrentLimit: 1` impede qualquer outro há
+2,5 meses.
+
+**Fazer:** resolver o #10; agrupar as dependências Python num PR só e
+subir o limite. Com F3 no ar, o bump é testado antes do merge.
+
+**Pronto quando:** a próxima execução abre os PRs pendentes (ou diz no log
+que não há nada a propor).
+
+## F5 — Desistência chega a alguém ⬜
+
+**Problema:** o WARNING de "desisti por 7 dias" do #17 só existe no log.
+
+**Fazer:** aviso no Discord (User-Agent custom — o Discord dá 403 sem ele),
+uma mensagem por legenda que esgotou as tentativas, sem repetir.
+
+**Pronto quando:** uma desistência provocada de propósito chega no canal.
+
+## F6 — Tirar o que é enfeite do código ⬜
+
+**Problema:** o PATCH do Bazarr volta em milissegundos, então o semáforo do
+Lingarr e o `TRANSLATION_REQUEST_TIMEOUT` não controlam nada (01/12: 9
+traduções no mesmo segundo; quem serializa é o `MAX_CONCURRENT_JOBS=1` do
+Lingarr). Cada scan baixa o `wanted` completo duas vezes, uma delas para a
+migração de perfil que não está configurada. `CooldownCache` cresce sem
+limite.
+
+**Fazer:** remover/renomear o que não tem efeito e dizer na doc o que de fato
+segura a fila; uma leitura do `wanted` por scan; poda do cooldown.
+
+**Pronto quando:** testes da F3 verdes; em produção, um scan = uma chamada
+`wanted` por tipo de mídia no log do Bazarr.
+
+## F7 — Faxina de doc ⬜
+
+README ainda é o do projeto original (inglês, seção Portainer); PR #15 aberto
+desde 24/10, provavelmente superado pelo #18.
