@@ -68,7 +68,7 @@ ilegível zerando contadores) → `test` vermelho → merge pela conta admin deu
 local: 3 bugs plantados, 3 pegos. ⚠ O Forgejo marca como `success` o job
 pulado por `needs` (o `build` do #25 apareceu verde): quem bloqueia é o `test`.
 
-## F4 — Renovate volta a propor ⬜
+## F4 — Renovate volta a propor 🔄
 
 **Problema (medido 03/12):** roda todo dia com `success`, mas o PR #10
 (anyio, 20/09) está aberto e `prConcurrentLimit: 1` impede qualquer outro há

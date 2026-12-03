@@ -3,5 +3,17 @@
   "extends": ["config:recommended"],
   "platform": "gitea",
   "timezone": "America/Sao_Paulo",
-  "prConcurrentLimit": 1
+  "prConcurrentLimit": 4,
+  "packageRules": [
+    {
+      "description": "Dependências Python num PR só: com limite 1, um bump parado (#10, anyio, 20/09) travou todos os outros por 2,5 meses. O CI (ruff + pytest) valida o grupo.",
+      "matchManagers": ["pip_requirements"],
+      "groupName": "dependências python"
+    },
+    {
+      "description": "Imagem base do Dockerfile em PR próprio.",
+      "matchManagers": ["dockerfile"],
+      "groupName": "imagem base python"
+    }
+  ]
 }
