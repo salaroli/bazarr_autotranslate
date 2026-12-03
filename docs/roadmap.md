@@ -29,7 +29,7 @@ contêiner em `:1aac068`. Volta por `workflow_dispatch` (sem commit) →
 `:7e7bb89` de novo. Todos conferidos por `docker inspect`, não pelo status
 do CI.
 
-## F2 — Imagem limpa 🔄
+## F2 — Imagem limpa ✅ (#22)
 
 **Problema (medido 03/12):** sem `.dockerignore`, `.git`, `docs/` e
 `__pycache__` estão dentro do contêiner de produção; build local levaria um
@@ -40,6 +40,12 @@ volume de logs, base fixada por versão (Renovate propõe o bump).
 
 **Pronto quando:** `ls /usr/src/app` no contêiner só tem o código; `id` não é
 root; `translation_attempts.json` e o log continuam sendo gravados no volume.
+
+**Medido 03/12 (#22, merge `43ef204`, deploy automático da F1):** `id` =
+`uid=99 gid=100`; `/usr/src/app` só com os `.py`, `requirements.txt` e
+`logs`; log gravado como `99:100` no volume no boot do contêiner novo, 0
+restarts. Volume de produção passou por `chown -R 99:100` antes do merge.
+Controle negativo local: volume do root → `PermissionError` no boot.
 
 ## F3 — CI testa, não só builda ⬜
 
