@@ -10,7 +10,6 @@ from client import BazarrClient
 from config import Config
 from attempts import TranslationAttempts
 from cooldown import CooldownCache
-from models import SubtitleTranslate, SearchTask, MigrationTask
 from scheduler import Orchestrator
 from unique_queue import UniqueQueue
 from workers import TranslationWorker, SearchWorker, MigrationWorker

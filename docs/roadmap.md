@@ -47,7 +47,7 @@ root; `translation_attempts.json` e o log continuam sendo gravados no volume.
 restarts. Volume de produção passou por `chown -R 99:100` antes do merge.
 Controle negativo local: volume do root → `PermissionError` no boot.
 
-## F3 — CI testa, não só builda ⬜
+## F3 — CI testa, não só builda 🔄
 
 **Problema:** o `build.yml` só faz `docker build`. Zero teste, zero lint. A
 simulação que validou o #17 ficou fora do repo.
