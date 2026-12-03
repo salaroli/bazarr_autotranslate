@@ -1,7 +1,7 @@
 from __future__ import annotations
 import logging
 import threading
-from typing import Callable, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 import httpx
 
