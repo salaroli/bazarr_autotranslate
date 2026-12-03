@@ -1,0 +1,4 @@
+# Config declarativa do ci-toolbox. Só o deploy-now do build.yml consome:
+# daemon sem usuário conectado, sem janela de deploy.
+[stack]
+name = "bazarr_autotranslate"

@@ -32,26 +32,33 @@ Restart simples: `docker restart bazarr_autotranslate` — sem efeito colateral
 
 ## Deploy
 
-Merge na `main` → `build.yml` publica `latest` + `<sha-curto>` → a Stack no
-Komodo (`poll_for_updates` + `auto_update`) redeploya sozinha em alguns
-minutos. Sem janela de deploy: reiniciar não perde nada além de um ciclo.
+Merge na `main` → `build.yml` publica `latest` + `<sha-curto>` → o job
+`deploy` (ci-toolbox `deploy-now`) grava `IMAGE_TAG=<sha-curto>` na Stack e
+chama `DeployStack` na hora. Merge que só mexe em doc não redeploya (gate de
+diff no job). Sem janela de deploy: reiniciar não perde nada além de um ciclo.
 
-Validar de verdade (não só o CI verde):
+🔴 Não conte com o `auto_update` do Komodo: ele **busca** o commit novo e
+**não aplica** (03/12/2026: produção ~8 merges atrás). Com a tag pinada em
+sha ele também não teria o que aplicar — quem deploya é o job.
+
+Validar de verdade (não só o CI verde nem o "success" do Komodo):
 
 ```sh
 docker inspect bazarr_autotranslate --format '{{.Config.Image}} {{.State.StartedAt}}'
+# a imagem tem que ser forgejo.salaro.li/salaroli/bazarr-autotranslate:<sha do merge>
 ```
+
+Re-run depois de falha transitória: `workflow_dispatch` do `build.yml` na
+`main` (deploya sempre, mesmo com tag igual).
 
 ## Rollback
 
 ```sh
-# 1. achar o sha-curto anterior no registro (imagens bazarr-autotranslate:<sha>)
+# 1. achar o sha-curto anterior (git log da main = tags no registro)
 # 2. na Stack do Komodo: IMAGE_TAG=<sha-curto> e Deploy
 ```
 
-Gotcha do parque: com `IMAGE_TAG` pinada em sha, os merges seguintes **não**
-entram sozinhos — o auto_update volta a valer só depois de devolver
-`IMAGE_TAG=latest` e deployar (ver `padrao-cicd.md` §2, "Tags").
+O próximo merge na `main` volta a pinar o sha novo — rollback dura até lá.
 
 ## CI
 
