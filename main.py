@@ -33,6 +33,16 @@ def setup_logging(config: Config) -> None:
     logger.addHandler(file_handler)
     logger.addHandler(console_handler)
     logger.setLevel(logging.DEBUG if config.log_level.upper() == "DEBUG" else logging.INFO)
+    quiet_http_loggers()
+
+
+def quiet_http_loggers() -> None:
+    # O httpx loga a URL INTEIRA em INFO ("HTTP Request: POST https://...").
+    # A URL do webhook do Discord É o segredo: um teste com logging em INFO
+    # imprimiu o token em 03/12/2026. Trava em WARNING, independente do nível
+    # que alguém configure no root.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def giveup_message(label: str, n: int, dias: float) -> str:

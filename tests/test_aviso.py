@@ -97,3 +97,14 @@ def test_discord_manda_user_agent_e_trata_erro():
 def test_mensagem_diz_o_que_e_onde_olhar():
     m = giveup_message("Filme.en.srt -> pb", 3, 7.0)
     assert "Filme.en.srt -> pb" in m and "3 tentativas" in m and "7 dias" in m
+
+
+def test_httpx_nao_loga_a_url_do_webhook(caplog):
+    import logging
+
+    from main import quiet_http_loggers
+
+    quiet_http_loggers()
+    with caplog.at_level(logging.DEBUG):
+        logging.getLogger("httpx").info('HTTP Request: POST https://discord.com/api/webhooks/1/SEGREDO "204"')
+    assert "SEGREDO" not in caplog.text
