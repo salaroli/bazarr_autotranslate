@@ -29,7 +29,7 @@ contêiner em `:1aac068`. Volta por `workflow_dispatch` (sem commit) →
 `:7e7bb89` de novo. Todos conferidos por `docker inspect`, não pelo status
 do CI.
 
-## F2 — Imagem limpa ⬜
+## F2 — Imagem limpa 🔄
 
 **Problema (medido 03/12):** sem `.dockerignore`, `.git`, `docs/` e
 `__pycache__` estão dentro do contêiner de produção; build local levaria um

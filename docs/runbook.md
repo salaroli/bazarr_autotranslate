@@ -51,6 +51,23 @@ docker inspect bazarr_autotranslate --format '{{.Config.Image}} {{.State.Started
 Re-run depois de falha transitória: `workflow_dispatch` do `build.yml` na
 `main` (deploya sempre, mesmo com tag igual).
 
+## Volume de logs (e estado)
+
+`/mnt/nvme/appdata/bazarr-autotranslate` → `/usr/src/app/logs`. Guarda o log
+**e** o `translation_attempts.json` (limite de tentativas de tradução). O
+contêiner roda como **`99:100`** (nobody:users, padrão do appdata do Unraid)
+desde a F2 do roadmap: o diretório e os arquivos precisam ser desse dono.
+
+Sintoma de dono errado: crash loop com `PermissionError: ... logs/...` logo
+no boot (falha ruidosa de propósito). Conserto:
+
+```sh
+chown -R 99:100 /mnt/nvme/appdata/bazarr-autotranslate
+```
+
+Volume recriado do zero herda `99:100` do diretório da imagem; o bind mount
+de um diretório que já existe no host, não.
+
 ## Rollback
 
 ```sh

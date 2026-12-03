@@ -1,0 +1,5 @@
+# Allowlist: a imagem leva só o que roda. Sem isto, .git, docs/ e um .env
+# local iam parar dentro do contêiner (medido em produção, 03/12/2026).
+*
+!*.py
+!requirements.txt
