@@ -51,7 +51,7 @@ Missing subtitle detected
 |---|---|---|
 | Full library scan | every 5 minutes | `INTERVAL_BETWEEN_SCANS` |
 | Re-process same video | at most once per hour | `ACTION_COOLDOWN_SECONDS` |
-| Translation timeout | 15 minutes | `TRANSLATION_REQUEST_TIMEOUT` |
+| HTTP timeout for Bazarr calls | 60 seconds | `TRANSLATION_REQUEST_TIMEOUT` |
 | Retry a failed translation | 1h, then 2h, then give up for 7 days | `TRANSLATION_MAX_ATTEMPTS`, `TRANSLATION_GIVEUP_SECONDS` |
 
 The one-hour cooldown per video prevents the daemon from hammering Bazarr with the same requests on every scan. A video is re-queued only after the cooldown elapses — for example, after a base subtitle was downloaded and is now ready to translate.
@@ -145,7 +145,7 @@ All settings are read from environment variables (or a `.env` file in the projec
 | `MIN_SCORE` | `86` | Minimum Bazarr provider score to accept an online subtitle. Embedded and WhisperAI always bypass this. |
 | `NUM_WORKERS` | `1` | Parallel worker threads for search and translation. Keep at `1` if your GPU cannot handle concurrent jobs. |
 | `INTERVAL_BETWEEN_SCANS` | `300` | Seconds between full library scans. |
-| `TRANSLATION_REQUEST_TIMEOUT` | `900` | Seconds to wait for a single Lingarr translation before treating it as failed. |
+| `TRANSLATION_REQUEST_TIMEOUT` | `60` | HTTP timeout for each call to Bazarr. Bazarr's translate and provider-download endpoints are asynchronous (they return in milliseconds, also for `whisperai`), so this does **not** wait for the translation; it only stops a worker from hanging if Bazarr stops answering. What actually serializes translations is Lingarr's `MAX_CONCURRENT_JOBS`. |
 | `ACTION_COOLDOWN_SECONDS` | `3600` | Minimum seconds between re-processing the same video. Prevents hammering on every scan. |
 | `TRANSLATION_MAX_ATTEMPTS` | `3` | Translation attempts per subtitle (with exponential backoff) before giving up. |
 | `TRANSLATION_GIVEUP_SECONDS` | `604800` | How long a subtitle that exhausted its attempts is skipped (7 days). |
@@ -280,7 +280,7 @@ Set these in Portainer's **Environment variables** section. Variables with a def
 | `MOVIES_SCAN` | No | `true` | Enable/disable movie scanning |
 | `LOG_LEVEL` | No | `INFO` | `INFO` or `DEBUG` |
 | `LOG_PATH` | No | `/mnt/nvme/appdata/bazarr-autotranslate` | Host path for log files |
-| `TRANSLATION_REQUEST_TIMEOUT` | No | `900` | Seconds before a Lingarr translation request times out |
+| `TRANSLATION_REQUEST_TIMEOUT` | No | `60` | HTTP timeout for each Bazarr call (does not wait for the translation) |
 | `SOURCE_PROFILE_ID` | No | — | Bazarr Language Profile ID to migrate **from** (profile migration feature) |
 | `TARGET_PROFILE_ID` | No | — | Bazarr Language Profile ID to migrate **to** (profile migration feature) |
 

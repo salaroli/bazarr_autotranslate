@@ -13,7 +13,7 @@ class Config:
     min_score: int = 86
     num_workers: int = 1
     interval_between_scans: int = 300
-    translation_timeout: int = 900
+    translation_timeout: int = 60
     action_cooldown_seconds: int = 3600
     translation_max_attempts: int = 3
     translation_giveup_seconds: int = 7 * 24 * 3600
@@ -73,7 +73,7 @@ class Config:
             min_score=get_int("MIN_SCORE", 86),
             num_workers=get_int("NUM_WORKERS", 1),
             interval_between_scans=get_int("INTERVAL_BETWEEN_SCANS", 300),
-            translation_timeout=get_int("TRANSLATION_REQUEST_TIMEOUT", 900),
+            translation_timeout=get_int("TRANSLATION_REQUEST_TIMEOUT", 60),
             action_cooldown_seconds=get_int("ACTION_COOLDOWN_SECONDS", 3600),
             translation_max_attempts=get_int("TRANSLATION_MAX_ATTEMPTS", 3),
             translation_giveup_seconds=get_int("TRANSLATION_GIVEUP_SECONDS", 7 * 24 * 3600),

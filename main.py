@@ -3,7 +3,6 @@ import logging
 import os
 import signal
 import sys
-import threading
 from logging.handlers import TimedRotatingFileHandler
 
 from client import BazarrClient
@@ -53,6 +52,23 @@ def giveup_message(label: str, n: int, dias: float) -> str:
     )
 
 
+async def wait_for_bazarr(client, sleep=asyncio.sleep, max_wait: float = 300) -> bool:
+    """Espera o Bazarr subir em vez de sair. Antes, Bazarr fora no boot = exit 0
+    e o Docker reiniciava em loop (7 restarts no reboot do Unraid, 03/12/2026)."""
+    logger = logging.getLogger("bazarr_lingarr")
+    delay = 5.0
+    while True:
+        status = await client.ping()
+        if status == "ok":
+            return True
+        if status == "auth":
+            logger.error("Bazarr rejected the API key (401/403) — check BAZARR_API_KEY. Exiting.")
+            return False
+        logger.warning(f"Bazarr not reachable yet; retrying in {delay:g}s")
+        await sleep(delay)
+        delay = min(delay * 2, max_wait)
+
+
 async def run(config: Config) -> None:
     logger = logging.getLogger("bazarr_lingarr")
     cooldown = CooldownCache(config.action_cooldown_seconds)
@@ -63,21 +79,19 @@ async def run(config: Config) -> None:
         path=os.path.join(config.log_directory, "translation_attempts.json"),
         on_giveup=lambda label, n, dias: discord.send(giveup_message(label, n, dias)),
     )
-    lingarr_semaphore = threading.Semaphore(1)
-    whisper_semaphore = threading.Semaphore(1)
-
     translation_queue = UniqueQueue(key_fn=lambda x: x.queue_key)
     search_queue = UniqueQueue(key_fn=lambda x: x.queue_key)
     migration_queue = UniqueQueue(key_fn=lambda x: x.queue_key)
 
     async with BazarrClient(config) as client:
-        if not await client.ping():
-            logger.error("Cannot connect to Bazarr — check BAZARR_BASE_URL and BAZARR_API_KEY. Exiting.")
-            return
+        if not await wait_for_bazarr(client):
+            # Chave/URL errada: esperar não resolve. Sai com erro (o restart
+            # policy repete, e o crashloop_monitor do parque vê).
+            sys.exit(1)
 
         for i in range(config.num_workers):
-            TranslationWorker(i, config, translation_queue, lingarr_semaphore).start()
-            SearchWorker(i, config, search_queue, translation_queue, whisper_semaphore, cooldown, attempts).start()
+            TranslationWorker(i, config, translation_queue).start()
+            SearchWorker(i, config, search_queue, translation_queue, cooldown, attempts).start()
             MigrationWorker(i, config, migration_queue).start()
         logger.info(f"Started {config.num_workers} worker(s) of each type. Entering scan loop.")
 

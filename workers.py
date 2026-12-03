@@ -18,13 +18,12 @@ logger = logging.getLogger("bazarr_lingarr")
 
 class TranslationWorker:
     def __init__(self, worker_id: int, config: Config,
-                 queue: UniqueQueue, semaphore: threading.Semaphore) -> None:
+                 queue: UniqueQueue) -> None:
         self._id = worker_id
         self._endpoint = f"{config.bazarr_base_url}/api/subtitles"
         self._headers = {"X-API-KEY": config.bazarr_api_key}
         self._timeout = config.translation_timeout
         self._queue = queue
-        self._semaphore = semaphore
 
     def start(self) -> threading.Thread:
         t = threading.Thread(target=self._run, daemon=True)
@@ -51,8 +50,9 @@ class TranslationWorker:
                         "hi": "True" if sub.base_subtitle.hi else "False",
                         "original_format": "True",
                     }
-                    with self._semaphore:
-                        client.patch(self._endpoint, headers=self._headers, params=params).raise_for_status()
+                    # Assíncrono no Bazarr: volta em ms mesmo com a tradução falhando
+                    # depois (o limite de tentativas é quem segura o custo).
+                    client.patch(self._endpoint, headers=self._headers, params=params).raise_for_status()
                     logger.info(f"[Translate Worker: {self._id}] Translation finished")
                 except Exception:
                     logger.exception(f"[Translate Worker: {self._id}] Error in translation:")
@@ -64,7 +64,6 @@ class TranslationWorker:
 class SearchWorker:
     def __init__(self, worker_id: int, config: Config,
                  search_queue: UniqueQueue, translation_queue: UniqueQueue,
-                 whisper_semaphore: threading.Semaphore,
                  cooldown: CooldownCache,
                  attempts: TranslationAttempts) -> None:
         self._id = worker_id
@@ -76,7 +75,6 @@ class SearchWorker:
         self._base_lang_priority = config.base_lang_priority
         self._search_queue = search_queue
         self._translation_queue = translation_queue
-        self._whisper_semaphore = whisper_semaphore
         self._cooldown = cooldown
         self._attempts = attempts
 
@@ -163,12 +161,11 @@ class SearchWorker:
             best_base = base[0]
             if self._cooldown.check_and_set(f"base_dl_{task.video_id}_{best_base['provider']}"):
                 logger.info(f"[Search Worker: {self._id}] Found {best_base['provider']} base for {best_base.get('language')} (Score: {best_base.get('score', 0)}). Triggering...")
-                self._trigger(client, task, best_base, use_whisper_sem=best_base.get("provider") == "whisperai")
+                self._trigger(client, task, best_base)
         else:
             logger.info(f"[Search Worker: {self._id}] No candidates found for ID: {task.video_id} (Target: {target_lang})")
 
-    def _trigger(self, client: httpx.Client, task: SearchTask,
-                 candidate: dict, use_whisper_sem: bool = False) -> None:
+    def _trigger(self, client: httpx.Client, task: SearchTask, candidate: dict) -> None:
         hi_flag = "true" if str(candidate.get("hearing_impaired", "False")).lower() == "true" else "false"
         forced_flag = "true" if str(candidate.get("forced", "False")).lower() == "true" else "false"
         base_params = {
@@ -186,11 +183,8 @@ class SearchWorker:
             endpoint = f"{self._base_url}/api/providers/movies"
             params = {**base_params, "radarrid": task.video_id}
 
-        if use_whisper_sem:
-            with self._whisper_semaphore:
-                client.post(endpoint, headers=self._headers, params=params).raise_for_status()
-        else:
-            client.post(endpoint, headers=self._headers, params=params).raise_for_status()
+        # Também assíncrono no Bazarr, inclusive whisperai (2-5 ms medidos em 11/2026).
+        client.post(endpoint, headers=self._headers, params=params).raise_for_status()
 
         logger.info(f"[Search Worker: {self._id}] Triggered {candidate['provider']} for ID: {task.video_id}")
 

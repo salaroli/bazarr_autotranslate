@@ -115,20 +115,25 @@ inteira do webhook (= o token). O daemon não configura o root e não vazava;
 mesmo assim `httpx`/`httpcore` agora ficam travados em WARNING, com teste.
 Rotação do webhook: pendente com o dono.
 
-## F6 — Tirar o que é enfeite do código ⬜
+## F6 — Tirar o que é enfeite do código 🔄
 
-**Problema:** o PATCH do Bazarr volta em milissegundos, então o semáforo do
-Lingarr e o `TRANSLATION_REQUEST_TIMEOUT` não controlam nada (01/12: 9
-traduções no mesmo segundo; quem serializa é o `MAX_CONCURRENT_JOBS=1` do
-Lingarr). Cada scan baixa o `wanted` completo duas vezes, uma delas para a
-migração de perfil que não está configurada. `CooldownCache` cresce sem
-limite.
+**Problema (corrigido pela medição de 03/12):** o PATCH de tradução **e** o
+POST de download do provider (inclusive `whisperai`) voltam do Bazarr em
+2-5 ms (log de 29/11), então os dois semáforos não serializam nada (01/12:
+9 traduções no mesmo segundo; quem serializa é o `MAX_CONCURRENT_JOBS=1` do
+Lingarr) e o `TRANSLATION_REQUEST_TIMEOUT=1800` só servia para um worker ficar
+30 min pendurado se o Bazarr travasse. Bazarr fora no boot = `exit 0` → 7
+restarts no reboot do Unraid. `CooldownCache` sem poda.
+~~Cada scan baixa o `wanted` duas vezes~~ — **errado**: o
+`_process_migrations` retorna antes de buscar quando a migração não está
+configurada (produção). Afirmado por leitura apressada, desmentido relendo.
 
-**Fazer:** remover/renomear o que não tem efeito e dizer na doc o que de fato
-segura a fila; uma leitura do `wanted` por scan; poda do cooldown.
+**Fazer:** esperar o Bazarr no boot (backoff até 5 min; 401/403 sai com
+código 1); tirar os semáforos; timeout HTTP 60 s com doc honesta; poda do
+cooldown.
 
-**Pronto quando:** testes da F3 verdes; em produção, um scan = uma chamada
-`wanted` por tipo de mídia no log do Bazarr.
+**Pronto quando:** testes verdes (com controle negativo); em produção, o
+contêiner novo sobe sem restart e conecta.
 
 ## F7 — Faxina de doc ⬜
 
