@@ -15,6 +15,8 @@ class Config:
     interval_between_scans: int = 300
     translation_timeout: int = 900
     action_cooldown_seconds: int = 3600
+    translation_max_attempts: int = 3
+    translation_giveup_seconds: int = 7 * 24 * 3600
     series_scan: bool = True
     movies_scan: bool = True
     log_level: str = "INFO"
@@ -72,6 +74,8 @@ class Config:
             interval_between_scans=get_int("INTERVAL_BETWEEN_SCANS", 300),
             translation_timeout=get_int("TRANSLATION_REQUEST_TIMEOUT", 900),
             action_cooldown_seconds=get_int("ACTION_COOLDOWN_SECONDS", 3600),
+            translation_max_attempts=get_int("TRANSLATION_MAX_ATTEMPTS", 3),
+            translation_giveup_seconds=get_int("TRANSLATION_GIVEUP_SECONDS", 7 * 24 * 3600),
             series_scan=get_bool("SERIES_SCAN", True),
             movies_scan=get_bool("MOVIES_SCAN", True),
             log_level=os.getenv("LOG_LEVEL", "INFO"),

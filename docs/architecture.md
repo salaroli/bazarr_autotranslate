@@ -47,14 +47,35 @@ Armadilhas medidas (o porquê de cada config acima):
 - **`lingarr_url` com `/` final** vira `//api/translate/content`; o Lingarr
   devolve o HTML da SPA com **200** e o Bazarr loga `Expecting value: line 1
   column 1`. Nada traduz, e nada aponta pra URL.
-- **O Gemini recusa algumas falas com `PROHIBITED_CONTENT`** (palavrão/sexo,
-  ex. Rick and Morty) e esse filtro **não desliga** com `safetySettings`
-  `BLOCK_NONE`/`OFF`. Sem o fallback, uma linha recusada derruba o episódio
-  inteiro (`Invalid or empty response from Gemini API`).
+- **O Gemini recusa algumas falas com `PROHIBITED_CONTENT`** e esse filtro
+  **não desliga** com `safetySettings` `BLOCK_NONE`/`OFF`. Sem o fallback, uma
+  linha recusada derruba o episódio inteiro (`Invalid or empty response from
+  Gemini API`: o Lingarr descarta o `promptFeedback`, então o log não diz o
+  motivo; reproduzir a chamada à mão mostra `blockReason`).
+- **O bloqueio é da ENTRADA, e só olha a mensagem do usuário** (medido
+  03/12/2026, `gemini-3.5-flash-lite`). Caso real: *No Other Choice* (2025),
+  `"Can we go in with him?\nHe's still just a kid."`: bloqueia 3/3 com o
+  prompt de sistema, sem ele e com `safetySettings` `OFF`; cada frase
+  sozinha passa. Reescrever o **prompt de sistema não resolve**. O que
+  resolve é emoldurar a fala **na mensagem do usuário** (`AI_USER_PROMPT` no
+  compose do `lingarr`): `Subtitle line to translate (dialogue from a film or
+  TV show):` + a fala entre `<<<`/`>>>`. Lote de 81 falas reais × 2 rodadas:
+  0 bloqueios, 0 delimitador vazado, 0 linha juntada (a moldura atual: 1
+  bloqueio em 81). **Sem delimitador** a moldura junta as 2 linhas da fala em
+  1 (2 a 3 em 81, 2 rodadas): o `<<<`/`>>>` não é enfeite.
 - **Prompt do Lingarr:** só existem `{lineToTranslate}`, `{sourceLanguage}`,
   `{targetLanguage}`, `{contextBefore}`, `{contextAfter}`. Placeholder
-  desconhecido vai literal pro modelo. Não envolver a fala em tags: o Gemini
-  copia as tags na saída (medido 28/32 linhas ruins).
+  desconhecido vai literal pro modelo. Tags em volta da fala já vazaram pra
+  saída (28/32 linhas ruins, medição anterior a 03/12 com outro formato de
+  tag); o `<<<`/`>>>` acima vazou 0/162. Mudou a moldura: refaça o lote.
+- 🔴 **Falha de tradução custa dinheiro a cada retentativa** (01-02/12/2026,
+  alerta de 100% do orçamento de R$ 50 no 2º dia do mês). O fallback pro Google
+  Tradutor também falhou (429), a legenda ficou em `wanted`, e o daemon
+  reenfileirou a cada hora; o **Bazarr ainda refaz 3× cada pedido** ao
+  Lingarr (:52/:04/:15). Resultado: 121 requisições do mesmo filme, ~1168
+  linhas pagas em cada; 88-97 por episódio de *My Name is Farah*. Fix:
+  `TRANSLATION_MAX_ATTEMPTS` (backoff ×2, desiste por 7 dias, contador em
+  `logs/translation_attempts.json`), ver README.
 - **O Lingarr reaproveita requisição `Completed` com as mesmas linhas-fonte.**
   Mudou prompt/modelo e quer refazer: apagar as `translation_request_lines`
   da requisição antiga, senão volta o resultado velho em ~10 s.

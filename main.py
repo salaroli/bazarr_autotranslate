@@ -8,6 +8,7 @@ from logging.handlers import TimedRotatingFileHandler
 
 from client import BazarrClient
 from config import Config
+from attempts import TranslationAttempts
 from cooldown import CooldownCache
 from models import SubtitleTranslate, SearchTask, MigrationTask
 from scheduler import Orchestrator
@@ -37,6 +38,11 @@ def setup_logging(config: Config) -> None:
 async def run(config: Config) -> None:
     logger = logging.getLogger("bazarr_lingarr")
     cooldown = CooldownCache(config.action_cooldown_seconds)
+    attempts = TranslationAttempts(
+        config.action_cooldown_seconds, config.translation_max_attempts,
+        config.translation_giveup_seconds,
+        path=os.path.join(config.log_directory, "translation_attempts.json"),
+    )
     lingarr_semaphore = threading.Semaphore(1)
     whisper_semaphore = threading.Semaphore(1)
 
@@ -51,11 +57,11 @@ async def run(config: Config) -> None:
 
         for i in range(config.num_workers):
             TranslationWorker(i, config, translation_queue, lingarr_semaphore).start()
-            SearchWorker(i, config, search_queue, translation_queue, whisper_semaphore, cooldown).start()
+            SearchWorker(i, config, search_queue, translation_queue, whisper_semaphore, cooldown, attempts).start()
             MigrationWorker(i, config, migration_queue).start()
         logger.info(f"Started {config.num_workers} worker(s) of each type. Entering scan loop.")
 
-        await Orchestrator(config, client, search_queue, migration_queue, cooldown).run()
+        await Orchestrator(config, client, search_queue, migration_queue, cooldown, attempts).run()
 
 
 if __name__ == "__main__":
@@ -78,6 +84,7 @@ if __name__ == "__main__":
     logger.info(f"  Workers       : {config.num_workers}")
     logger.info(f"  Scan interval : {config.interval_between_scans}s")
     logger.info(f"  Cooldown      : {config.action_cooldown_seconds}s")
+    logger.info(f"  Translate try : max {config.translation_max_attempts}, backoff x2, give-up {config.translation_giveup_seconds}s")
     logger.info(f"  Series scan   : {config.series_scan}")
     logger.info(f"  Movies scan   : {config.movies_scan}")
     if config.source_profile_id:

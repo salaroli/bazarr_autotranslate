@@ -4,6 +4,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from client import BazarrClient
+from attempts import TranslationAttempts
 from cooldown import CooldownCache
 from models import Serie, Movie, SearchTask, MigrationTask
 from unique_queue import UniqueQueue
@@ -18,12 +19,13 @@ _SUBTITLE_EXTENSIONS = (".srt", ".ass", ".vtt", ".sub")
 class Orchestrator:
     def __init__(self, config: Config, client: BazarrClient,
                  search_queue: UniqueQueue, migration_queue: UniqueQueue,
-                 cooldown: CooldownCache) -> None:
+                 cooldown: CooldownCache, attempts: TranslationAttempts) -> None:
         self._config = config
         self._client = client
         self._search_queue = search_queue
         self._migration_queue = migration_queue
         self._cooldown = cooldown
+        self._attempts = attempts
 
     async def run(self) -> None:
         while True:
@@ -41,6 +43,10 @@ class Orchestrator:
         await self._process_migrations(media_type)
 
         wanted = await self._client.get_wanted(media_type)
+        if wanted is None:
+            # Erro ao ler: NÃO conta como "traduziu" (zeraria os contadores).
+            return
+        self._prune_attempts(media_type, wanted)
         if not wanted:
             logger.info(f"No missing subtitles found for {media_type}")
             return
@@ -64,6 +70,15 @@ class Orchestrator:
         if skipped_cooldown:
             parts.append(f"{skipped_cooldown} in cooldown")
         logger.info(f"Scan done [{media_type}]: {', '.join(parts)}")
+
+    def _prune_attempts(self, media_type: str, wanted: list[Serie | Movie]) -> None:
+        is_serie = media_type == "episodes"
+        to_langs = self._config.to_languages_set
+        still = {
+            TranslationAttempts.key(is_serie, v.sonarr_episode_id if is_serie else v.radarr_id, s.code2)
+            for v in wanted for s in v.missing_subtitles if s.code2 in to_langs
+        }
+        self._attempts.prune("s_" if is_serie else "m_", still)
 
     async def _build_search_tasks(self, media_type: str,
                                   wanted: list[Serie | Movie]) -> list[SearchTask]:

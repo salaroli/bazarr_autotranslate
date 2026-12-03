@@ -52,8 +52,11 @@ Missing subtitle detected
 | Full library scan | every 5 minutes | `INTERVAL_BETWEEN_SCANS` |
 | Re-process same video | at most once per hour | `ACTION_COOLDOWN_SECONDS` |
 | Translation timeout | 15 minutes | `TRANSLATION_REQUEST_TIMEOUT` |
+| Retry a failed translation | 1h, then 2h, then give up for 7 days | `TRANSLATION_MAX_ATTEMPTS`, `TRANSLATION_GIVEUP_SECONDS` |
 
 The one-hour cooldown per video prevents the daemon from hammering Bazarr with the same requests on every scan. A video is re-queued only after the cooldown elapses — for example, after a base subtitle was downloaded and is now ready to translate.
+
+Translations get a stricter limit, because Bazarr's translate call is asynchronous: it returns at once even when Lingarr fails later, and each failed run still pays the AI provider for every line it translated before breaking. A subtitle that is still missing on the next scan counts as a failed attempt; attempt *n+1* waits `ACTION_COOLDOWN_SECONDS × 2^(n-1)`, and after `TRANSLATION_MAX_ATTEMPTS` the item is skipped for `TRANSLATION_GIVEUP_SECONDS` (logged as a WARNING). The counters live in `logs/translation_attempts.json`, so a restart does not reset them, and an item's counter is dropped as soon as it leaves Bazarr's wanted list.
 
 ---
 
@@ -144,6 +147,8 @@ All settings are read from environment variables (or a `.env` file in the projec
 | `INTERVAL_BETWEEN_SCANS` | `300` | Seconds between full library scans. |
 | `TRANSLATION_REQUEST_TIMEOUT` | `900` | Seconds to wait for a single Lingarr translation before treating it as failed. |
 | `ACTION_COOLDOWN_SECONDS` | `3600` | Minimum seconds between re-processing the same video. Prevents hammering on every scan. |
+| `TRANSLATION_MAX_ATTEMPTS` | `3` | Translation attempts per subtitle (with exponential backoff) before giving up. |
+| `TRANSLATION_GIVEUP_SECONDS` | `604800` | How long a subtitle that exhausted its attempts is skipped (7 days). |
 | `SERIES_SCAN` | `true` | Set to `false` to skip TV show scanning. |
 | `MOVIES_SCAN` | `true` | Set to `false` to skip movie scanning. |
 | `SOURCE_PROFILE_ID` | — | Bazarr Language Profile ID to migrate *from*. Leave unset to disable migration. |
@@ -268,6 +273,8 @@ Set these in Portainer's **Environment variables** section. Variables with a def
 | `NUM_WORKERS` | No | `1` | Parallel worker threads |
 | `INTERVAL_BETWEEN_SCANS` | No | `300` | Seconds between full library scans |
 | `ACTION_COOLDOWN_SECONDS` | No | `3600` | Cooldown per video before retrying |
+| `TRANSLATION_MAX_ATTEMPTS` | No | `3` | Translation attempts before giving up |
+| `TRANSLATION_GIVEUP_SECONDS` | No | `604800` | Give-up period after the last attempt |
 | `SERIES_SCAN` | No | `true` | Enable/disable episode scanning |
 | `MOVIES_SCAN` | No | `true` | Enable/disable movie scanning |
 | `LOG_LEVEL` | No | `INFO` | `INFO` or `DEBUG` |
