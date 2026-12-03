@@ -6,7 +6,7 @@ Um item por vez, cada um num PR, e só fecha com o critério de pronto
 
 Legenda: ⬜ a fazer · 🔄 em andamento · ✅ feito (com PR e medição).
 
-## F1 — Merge na `main` chega em produção com tag imutável ⬜
+## F1 — Merge na `main` chega em produção com tag imutável 🔄
 
 **Problema (medido 03/12):** o Komodo (`auto_update` + `poll_for_updates`)
 busca o commit novo e **não aplica**: produção estava em `cb6e119`, ~8 merges

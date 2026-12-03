@@ -8,6 +8,7 @@ on:
 
 env:
   REGISTRY: forgejo.salaro.li
+  KOMODO_URL: http://192.168.1.2:9120
 
 permissions:
   contents: read
@@ -15,6 +16,8 @@ permissions:
 jobs:
   build:
     runs-on: docker-ci
+    outputs:
+      short: ${{ steps.sha.outputs.short }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -56,3 +59,49 @@ jobs:
           tags: |
             ${{ env.REGISTRY }}/salaroli/bazarr-autotranslate:latest
             ${{ env.REGISTRY }}/salaroli/bazarr-autotranslate:${{ steps.sha.outputs.short }}
+
+  # Merge na main vai pra produção com a tag IMUTÁVEL do build acima. Antes
+  # disto a Stack rodava IMAGE_TAG=latest e dependia do auto_update do
+  # Komodo, que BUSCA o commit novo mas não aplica: em 03/12/2026 produção
+  # estava ~8 merges atrás. Sem janela: o daemon não tem usuário conectado e
+  # um restart custa no máximo um ciclo de scan.
+  deploy:
+    needs: build
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    runs-on: docker-ci
+    env:
+      TOOLBOX_TAG: v20260907-bff9c2a
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2  # sem isto HEAD^ não existe no clone raso
+
+      # Merge só de doc não redeploya (padrao-cicd.md §4, "on.paths é do
+      # WORKFLOW"). O dispatch sempre deploya: é o único re-run programático.
+      - id: mudou
+        run: |
+          if git rev-parse HEAD^ >/dev/null 2>&1; then
+            alvo="$(git diff --name-only HEAD^ HEAD -- '*.py' requirements.txt Dockerfile .dockerignore compose.yaml parque.toml .forgejo/workflows/build.yml | head -1)"
+          else
+            alvo="primeiro-commit"
+          fi
+          echo "alvo=${alvo:-nenhum}"
+          [ -n "$alvo" ] && echo "deploy=true" >> "$GITHUB_OUTPUT" || echo "deploy=false" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        if: steps.mudou.outputs.deploy == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_TOKEN }}
+
+      - name: Fixa IMAGE_TAG e dispara deploy no Komodo
+        if: steps.mudou.outputs.deploy == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          KOMODO_API_KEY: ${{ secrets.KOMODO_API_KEY }}
+          KOMODO_API_SECRET: ${{ secrets.KOMODO_API_SECRET }}
+        run: |
+          tar -cf - --exclude=.git . | docker run --rm -i \
+            -e KOMODO_URL -e KOMODO_API_KEY -e KOMODO_API_SECRET \
+            "${{ env.REGISTRY }}/salaroli/ci-toolbox:${{ env.TOOLBOX_TAG }}" \
+            --workspace-stdin deploy-now --set "IMAGE_TAG=${{ needs.build.outputs.short }}"
