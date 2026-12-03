@@ -47,7 +47,7 @@ root; `translation_attempts.json` e o log continuam sendo gravados no volume.
 restarts. Volume de produção passou por `chown -R 99:100` antes do merge.
 Controle negativo local: volume do root → `PermissionError` no boot.
 
-## F3 — CI testa, não só builda 🔄
+## F3 — CI testa, não só builda ✅ (#24)
 
 **Problema:** o `build.yml` só faz `docker build`. Zero teste, zero lint. A
 simulação que validou o #17 ficou fora do repo.
@@ -58,6 +58,15 @@ bloqueia o PR (status check obrigatório na branch protection).
 
 **Pronto quando:** um PR com bug plantado (controle negativo) fica vermelho;
 o mesmo PR sem o bug fica verde.
+
+**Medido 03/12 (#24, merge `e78f062`):** job `test` (ruff + 9 testes) antes do
+build; deploy automático em `:e78f062`. Branch protection `main`: exige
+`build / test (pull_request)` e `build / build (pull_request)`,
+`apply_to_admins: true`. Controle negativo: PR #25 com bug plantado (Bazarr
+ilegível zerando contadores) → `test` vermelho → merge pela conta admin deu
+**405** "Not all required status checks successful"; PR fechado. Mutação
+local: 3 bugs plantados, 3 pegos. ⚠ O Forgejo marca como `success` o job
+pulado por `needs` (o `build` do #25 apareceu verde): quem bloqueia é o `test`.
 
 ## F4 — Renovate volta a propor ⬜
 
