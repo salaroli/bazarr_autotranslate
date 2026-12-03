@@ -1,5 +1,10 @@
 # Allowlist: a imagem leva só o que roda. Sem isto, .git, docs/ e um .env
 # local iam parar dentro do contêiner (medido em produção, 03/12/2026).
+# tests/, requirements-dev.txt e pyproject.toml só entram no estágio `test`;
+# o `runtime` copia apenas *.py.
 *
 !*.py
 !requirements.txt
+!requirements-dev.txt
+!pyproject.toml
+!tests/

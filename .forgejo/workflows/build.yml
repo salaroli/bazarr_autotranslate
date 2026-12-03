@@ -17,13 +17,14 @@ jobs:
   # Lint + testes ANTES de qualquer imagem: vermelho aqui = nada é publicado
   # nem deployado. Na main é exigido por branch protection (status check
   # `build / test (pull_request)`, com apply_to_admins).
+  # Roda DENTRO da imagem (estágio `test` do Dockerfile): mesmo Python e
+  # mesmas libs de produção, então um bump da imagem base é testado de verdade.
   test:
-    runs-on: python-ci
+    runs-on: docker-ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: pip install --quiet -r requirements-dev.txt
-      - run: ruff check .
-      - run: pytest -q
+      - name: ruff + pytest no Python da imagem
+        run: docker build --target test --progress=plain .
 
   build:
     needs: test
@@ -67,6 +68,7 @@ jobs:
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
+          target: runtime
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
             ${{ env.REGISTRY }}/salaroli/bazarr-autotranslate:latest
