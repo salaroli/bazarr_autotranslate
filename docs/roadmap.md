@@ -97,7 +97,7 @@ httpx 0.29, uid 99, conecta e escaneia; `wanted` vazio conferido direto na
 API do Bazarr (0/0), não é cegueira do daemon. Rollback disponível:
 `IMAGE_TAG=9be71c6` (3.12 + deps novas).
 
-## F5 — Desistência chega a alguém 🔄
+## F5 — Desistência chega a alguém ✅ (#32)
 
 **Problema:** o WARNING de "desisti por 7 dias" do #17 só existe no log.
 
@@ -105,6 +105,15 @@ API do Bazarr (0/0), não é cegueira do daemon. Rollback disponível:
 uma mensagem por legenda que esgotou as tentativas, sem repetir.
 
 **Pronto quando:** uma desistência provocada de propósito chega no canal.
+
+**Medido 03/12 (#32, `:6aae697`):** banner `Discord alert : on`; desistência
+provocada DENTRO do contêiner de produção (código real, relógio simulado,
+estado em `/tmp`) → webhook infra respondeu **204**, um único envio. Webhook
+vem da Variable `[[NAVI_DISCORD_WEBHOOK_URL]]` na Stack (o mesmo do crowdsec e
+do restic). 🔴 O teste rodou com logging em INFO e o `httpx` imprimiu a URL
+inteira do webhook (= o token). O daemon não configura o root e não vazava;
+mesmo assim `httpx`/`httpcore` agora ficam travados em WARNING, com teste.
+Rotação do webhook: pendente com o dono.
 
 ## F6 — Tirar o que é enfeite do código ⬜
 
