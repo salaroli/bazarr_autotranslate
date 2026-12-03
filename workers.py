@@ -5,6 +5,7 @@ from typing import Callable, TYPE_CHECKING
 
 import httpx
 
+from attempts import TranslationAttempts
 from cooldown import CooldownCache
 from models import SubtitleTranslate, SearchTask, MigrationTask
 from unique_queue import UniqueQueue
@@ -64,7 +65,8 @@ class SearchWorker:
     def __init__(self, worker_id: int, config: Config,
                  search_queue: UniqueQueue, translation_queue: UniqueQueue,
                  whisper_semaphore: threading.Semaphore,
-                 cooldown: CooldownCache) -> None:
+                 cooldown: CooldownCache,
+                 attempts: TranslationAttempts) -> None:
         self._id = worker_id
         self._base_url = config.bazarr_base_url
         self._headers = {"X-API-KEY": config.bazarr_api_key}
@@ -76,6 +78,7 @@ class SearchWorker:
         self._translation_queue = translation_queue
         self._whisper_semaphore = whisper_semaphore
         self._cooldown = cooldown
+        self._attempts = attempts
 
     def start(self) -> threading.Thread:
         t = threading.Thread(target=self._run, daemon=True)
@@ -134,8 +137,11 @@ class SearchWorker:
             sub_trans = SubtitleTranslate(task.external_base_sub, target_lang, task.video_id, task.is_serie)
             if self._translation_queue.check(sub_trans):
                 logger.debug(f"[Search Worker: {self._id}] ID {task.video_id} → {target_lang}: translation already in queue")
-            elif not self._cooldown.check_and_set(f"trans_{task.video_id}_{target_lang}"):
-                logger.debug(f"[Search Worker: {self._id}] ID {task.video_id} → {target_lang}: translation cooldown not elapsed")
+            elif not self._attempts.try_acquire(
+                TranslationAttempts.key(task.is_serie, task.video_id, target_lang),
+                label=f"{task.external_base_sub.path} -> {target_lang}",
+            ):
+                logger.debug(f"[Search Worker: {self._id}] ID {task.video_id} → {target_lang}: translation backoff not elapsed (or gave up)")
             else:
                 self._translation_queue.put(sub_trans)
                 logger.info(f"[Search Worker: {self._id}] Queued Translate: {task.external_base_sub.path} -> {target_lang}")

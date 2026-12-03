@@ -50,7 +50,8 @@ class BazarrClient:
             logger.error(f"Cannot reach Bazarr at {self._base_url}: {e}")
             return False
 
-    async def get_wanted(self, media_type: str) -> list[Serie | Movie]:
+    async def get_wanted(self, media_type: str) -> list[Serie | Movie] | None:
+        """None = não deu pra ler (erro); [] = Bazarr disse que não falta nada."""
         endpoint = f"{self._base_url}/api/{media_type}/wanted"
         parse = Serie.from_dict if media_type == "episodes" else Movie.from_dict
         try:
@@ -60,10 +61,10 @@ class BazarrClient:
             return [parse(obj) for obj in resp.json().get("data", [])]
         except httpx.HTTPStatusError as e:
             logger.error(f"HTTP {e.response.status_code} fetching wanted {media_type}: {e.response.text[:300]}")
-            return []
+            return None
         except Exception:
             logger.exception(f"Error fetching wanted {media_type}:")
-            return []
+            return None
 
     async def get_metadata(self, media_type: str, ids: list[int]) -> list[Serie | Movie]:
         endpoint = f"{self._base_url}/api/{media_type}"
