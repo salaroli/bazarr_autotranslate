@@ -23,6 +23,7 @@ class Config:
     log_directory: str = "logs/"
     source_profile_id: int | None = None
     target_profile_id: int | None = None
+    discord_webhook_url: str | None = None
 
     @property
     def base_languages_set(self) -> frozenset[str]:
@@ -82,4 +83,5 @@ class Config:
             log_directory=os.getenv("LOG_DIRECTORY", "logs/"),
             source_profile_id=get_optional_int("SOURCE_PROFILE_ID"),
             target_profile_id=get_optional_int("TARGET_PROFILE_ID"),
+            discord_webhook_url=os.getenv("DISCORD_WEBHOOK_URL") or None,
         )
