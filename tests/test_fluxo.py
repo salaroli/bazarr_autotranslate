@@ -65,7 +65,7 @@ class Mundo:
                                        cfg.translation_giveup_seconds, path=self.path, clock=lambda: self.t)
         self.orch = Orchestrator(cfg, self.bazarr, self.sq, UniqueQueue(lambda x: x.queue_key),
                                  CooldownCache(cfg.action_cooldown_seconds), self.att)
-        self.worker = SearchWorker(0, cfg, self.sq, self.tq, None,
+        self.worker = SearchWorker(0, cfg, self.sq, self.tq,
                                    CooldownCache(cfg.action_cooldown_seconds), self.att)
 
     def scan(self):

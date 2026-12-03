@@ -29,8 +29,8 @@ class BazarrClient:
             await self._client.aclose()
             self._client = None
 
-    async def ping(self) -> bool:
-        """Verifies connectivity and API key validity against Bazarr."""
+    async def ping(self) -> str:
+        """"ok" | "auth" (chave/URL errada: não adianta esperar) | "down" (ainda não sobe)."""
         try:
             resp = await self._client.get(
                 f"{self._base_url}/api/episodes/wanted",
@@ -39,16 +39,14 @@ class BazarrClient:
             )
             resp.raise_for_status()
             logger.info(f"Connected to Bazarr at {self._base_url}")
-            return True
+            return "ok"
         except httpx.HTTPStatusError as e:
-            logger.error(
-                f"Bazarr returned HTTP {e.response.status_code} — "
-                f"invalid API key or wrong URL? Response: {e.response.text[:300]}"
-            )
-            return False
+            code = e.response.status_code
+            logger.error(f"Bazarr returned HTTP {code}: {e.response.text[:300]}")
+            return "auth" if code in (401, 403) else "down"
         except Exception as e:
             logger.error(f"Cannot reach Bazarr at {self._base_url}: {e}")
-            return False
+            return "down"
 
     async def get_wanted(self, media_type: str) -> list[Serie | Movie] | None:
         """None = não deu pra ler (erro); [] = Bazarr disse que não falta nada."""
